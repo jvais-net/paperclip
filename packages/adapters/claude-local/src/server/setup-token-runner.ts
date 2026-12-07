@@ -11,6 +11,7 @@ import {
   hasSetupTokenOAuthError,
   type SetupTokenPrompt,
 } from "./setup-token-parse.js";
+import { renderPtyScreen } from "./setup-token-screen.js";
 
 // The Claude `setup-token` login runner. It starts `claude setup-token` through
 // an injected {@link SetupTokenPtyDriver}, surfaces the sign-in prompt one time
@@ -245,6 +246,8 @@ export async function runSetupTokenLogin(
   // it binds the token. It bounds the retained window the same way as the prompt
   // buffer, so the secret-bearing stream never grows without a bound.
   let tokenBuffer = "";
+  // jvais: the whole PTY stream, replayed on a screen when the raw parse misses the token (see setup-token-screen.ts).
+  let screenRaw = "";
 
   // Reads the browser code and writes it to the matched prompt one time. The
   // routine never throws: it logs a fixed line on a provider error or a write
@@ -281,10 +284,11 @@ export async function runSetupTokenLogin(
   // bytes later, after a clean exit, through {@link deliverCredential}.
   const captureCredential = (): void => {
     if (!onCredential || tokenBytes) return;
-    const token = parseSetupTokenCredential(tokenBuffer);
+    const token = parseSetupTokenCredential(tokenBuffer) ?? parseSetupTokenCredential(renderPtyScreen(screenRaw));
     if (!token) return;
     tokenBytes = Buffer.from(token, "utf8");
     tokenBuffer = "";
+    screenRaw = "";
   };
 
   // Awaits the mandatory sink one time with the bound token bytes and reports
@@ -311,6 +315,10 @@ export async function runSetupTokenLogin(
   };
 
   const onData = (chunk: string): void => {
+    if (onCredential && !tokenBytes) {
+      screenRaw += chunk;
+      if (screenRaw.length > 1_048_576) screenRaw = screenRaw.slice(-1_048_576);
+    }
     if (!promptSurfaced) {
       // Parse the full buffer before any truncation. This order finds an early
       // prompt inside one large chunk, so the runner never drops it.
