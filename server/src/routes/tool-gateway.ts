@@ -219,7 +219,10 @@ async function handleMcpGatewayProtocol(
         id,
         result: {
           content: [{ type: "text", text: contentText }],
-          structuredContent: resultRecord?.data ?? null,
+          // jvais: Claude Code rejects a null structuredContent ("expected record, received null"); omit it unless it is an object.
+          ...(resultRecord?.data && typeof resultRecord.data === "object" && !Array.isArray(resultRecord.data)
+            ? { structuredContent: resultRecord.data as Record<string, unknown> }
+            : {}),
           isError: false,
         },
       });
