@@ -9,6 +9,24 @@ import { fileURLToPath } from "node:url";
 const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const nativeTargets = ["linux-x64", "darwin-arm64", "darwin-x64"];
 
+// jvais: releases first align every workspace version, so `workspace:` could resolve to the dependent's own version.
+// `paperclipai install --repo` packs the unaligned tree (plugin-sdk is 1.0.0, the server 0.3.1), and the payload
+// install then asked the registry for @paperclipai/plugin-sdk@0.3.1. Resolve the dependency's own version instead.
+let workspaceVersions;
+function workspaceVersion(name) {
+  if (!workspaceVersions) {
+    workspaceVersions = new Map();
+    const manifestPath = resolve(repoRoot, "scripts", "release-package-manifest.json");
+    if (existsSync(manifestPath)) {
+      for (const entry of JSON.parse(readFileSync(manifestPath, "utf8"))) {
+        const packagePath = resolve(repoRoot, entry.dir, "package.json");
+        if (existsSync(packagePath)) workspaceVersions.set(entry.name, JSON.parse(readFileSync(packagePath, "utf8")).version);
+      }
+    }
+  }
+  return workspaceVersions.get(name);
+}
+
 export function materializePublishManifest(pkg) {
   const publishConfig = pkg.publishConfig ?? {};
   const publishManifest = { ...pkg };
@@ -24,7 +42,7 @@ export function materializePublishManifest(pkg) {
         if (typeof specifier !== "string" || !specifier.startsWith("workspace:")) return [name, specifier];
         const range = specifier.slice("workspace:".length);
         const prefix = range === "^" || range === "~" ? range : "";
-        return [name, `${prefix}${pkg.version}`];
+        return [name, `${prefix}${workspaceVersion(name) ?? pkg.version}`];
       }),
     );
   }
