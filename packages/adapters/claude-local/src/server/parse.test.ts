@@ -134,6 +134,20 @@ describe("detectClaudeLoginRequired", () => {
     expect(isClaudeTransientUpstreamError(input)).toBe(true);
   });
 
+  it("treats a Cloudflare edge block on the Anthropic API as transient, not as a login failure", () => {
+    const input = {
+      parsed: {
+        is_error: true,
+        subtype: "success",
+        result: "Failed to authenticate. API Error: 403 Attention Required! | Cloudflare",
+      },
+      stdout: "",
+      stderr: "",
+    };
+    expect(detectClaudeLoginRequired(input).requiresLogin).toBe(false);
+    expect(isClaudeTransientUpstreamError(input)).toBe(true);
+  });
+
   it("does not treat a bare token phrase in raw stdout with no parsed result as login required", () => {
     // Untrusted stdout alone must not satisfy a token-failure marker. Only the
     // parsed terminal result fields of a failed run can trip the token markers.
