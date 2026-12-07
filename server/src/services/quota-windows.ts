@@ -95,7 +95,7 @@ export async function fetchCompanyQuotaWindows(db: Db, companyId: string, userId
             }
           } else {
             // jvais: a setup-token only carries user:inference, usage answers 429/403; limits are per account, so
-            // reread with the server login. shortcut: same account as the server login (clippy@jvais.net).
+            // reread with the server login. shortcut: same account as the server login.
             windows = await fetchClaudeQuota(value, controller.signal).catch(async (error: unknown) => {
               const host = /returned (?:403|429)$/.test(error instanceof Error ? error.message : "") ? await readClaudeToken() : null;
               if (!host) throw error;
