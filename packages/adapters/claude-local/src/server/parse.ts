@@ -19,6 +19,11 @@ const URL_RE = /(https?:\/\/[^\s'"`<>()[\]{};,!?]+[^\s'"`<>()[\]{};,!.?:]+)/gi;
 
 const CLAUDE_TRANSIENT_UPSTREAM_RE =
   /(?:rate[-\s]?limit(?:ed)?|rate_limit_error|too\s+many\s+requests|\b429\b|overloaded(?:_error)?|server\s+overloaded|service\s+unavailable|\b503\b|\b529\b|high\s+demand|try\s+again\s+later|temporarily\s+unavailable|throttl(?:ed|ing)|throttlingexception|servicequotaexceededexception|out\s+of\s+extra\s+usage|extra\s+usage\b|claude\s+usage\s+limit\s+reached|5[-\s]?hour\s+limit\s+reached|weekly\s+limit\s+reached|usage\s+limit\s+reached|usage\s+cap\s+reached)/i;
+// jvais: the Cloudflare edge in front of the Anthropic API sometimes answers with a block page, which Claude Code
+// reports as "Failed to authenticate. API Error: 403 Attention Required! | Cloudflare". It passes; it is not a login
+// problem, and a login card cannot fix it on the Local environment.
+const CLAUDE_EDGE_BLOCK_RE =
+  /(?:attention\s+required!?\s*\|\s*cloudflare|just\s+a\s+moment\.\.\.|cloudflare\s+ray\s+id)/i;
 const CLAUDE_PROVIDER_QUOTA_RE =
   /(?:you(?:'|’)ve\s+hit\s+your\s+(?:[\w-]+\s+)?limit|session\s+limit\s+(?:reached|exceeded)|out\s+of\s+extra\s+usage|extra\s+usage\b|claude\s+usage\s+limit\s+reached|5[-\s]?hour\s+limit\s+reached|weekly\s+limit\s+reached|usage\s+limit\s+reached|usage\s+cap\s+reached|servicequotaexceededexception)/i;
 const CLAUDE_MODEL_NOT_FOUND_RE =
@@ -277,7 +282,8 @@ export function detectClaudeLoginRequired(input: {
     : [];
   const diagnosticText = [...stdoutLines, ...stderrLines].join("\n");
   const loginPrompt = CLAUDE_LOGIN_PROMPT_RE.test([terminalText, diagnosticText].join("\n"));
-  const tokenFailure = terminalFailed && CLAUDE_AUTH_TOKEN_FAILURE_RE.test(terminalText);
+  const tokenFailure = terminalFailed && CLAUDE_AUTH_TOKEN_FAILURE_RE.test(terminalText) &&
+    !CLAUDE_EDGE_BLOCK_RE.test(terminalText);
   const unauthorizedStatus = parsed !== null &&
     (asNumber(parsed.api_error_status, 0) === 401 || asNumber(parsed.error_status, 0) === 401);
 
@@ -586,7 +592,8 @@ export function isClaudeTransientUpstreamError(input: {
   const haystack = buildClaudeTransientHaystack(input);
   if (!haystack) return false;
   if (isClaudeProviderQuotaError(input)) return false;
-  return CLAUDE_TRANSIENT_UPSTREAM_RE.test(haystack);
+  return CLAUDE_TRANSIENT_UPSTREAM_RE.test(haystack) ||
+    (parsed !== null && CLAUDE_EDGE_BLOCK_RE.test(collectClaudeTerminalText(parsed)));
 }
 
 export function isClaudeProviderQuotaError(input: {
