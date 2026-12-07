@@ -170,7 +170,7 @@ async function codex(credential: string, request: typeof fetch): Promise<Observa
 
 // jvais: a Claude setup-token only carries user:inference, and Anthropic answers 429 on /api/oauth/usage forever.
 // Limits are per account, so on 429/403 reread with the server's own `claude` login (full scopes, not expired).
-// shortcut: assumes every Anthropic subscription connection here is the server login's account (clippy@jvais.net);
+// shortcut: assumes every Anthropic subscription connection here is the server login's account;
 // remove once a connection of another account is added.
 async function hostClaudeUsageToken(): Promise<string | null> {
   try {
