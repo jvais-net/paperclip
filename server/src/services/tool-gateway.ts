@@ -303,7 +303,10 @@ import { extendApprovedExecutionWaitDeadline } from "./approved-execution-wait.j
 
 const DEFAULT_SESSION_TTL_MS = 15 * 60 * 1000;
 const MAX_SESSION_TTL_MS = 60 * 60 * 1000;
-const DEFAULT_TOOL_TIMEOUT_MS = 10_000;
+// jvais: agents reach the gateway through Cloudflare (ops.jvais.net), which cuts origin responses at 100 s;
+// 10 s (cap 60 s) killed slow endpoints such as Monid. 90 s stays under Cloudflare's limit.
+const DEFAULT_TOOL_TIMEOUT_MS = 90_000;
+const MAX_TOOL_TIMEOUT_MS = 90_000;
 
 export function resolveCredentialGrantKind(
   policy: "shared" | "per_user" | "per_user_with_fallback" | "per_agent",
@@ -1029,7 +1032,7 @@ function timeoutMs(value: number | undefined, tool?: ToolGatewayDescriptor) {
     : DEFAULT_TOOL_TIMEOUT_MS;
   return Math.max(
     1,
-    Math.min(60_000, Math.floor(value ?? DEFAULT_TOOL_TIMEOUT_MS)),
+    Math.min(MAX_TOOL_TIMEOUT_MS, Math.floor(value ?? DEFAULT_TOOL_TIMEOUT_MS)),
   );
 }
 
