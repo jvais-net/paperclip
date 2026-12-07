@@ -6389,6 +6389,9 @@ async function listIssueBlockedInboxAttentionMap(
     ),
   );
 
+  // One batched blocker traversal for every blocked row, read on first use:
+  // a per-row traversal costs ~8 sequential queries per blocked task.
+  let blockerAttentionByIssueId: Map<string, IssueBlockerAttention> | undefined;
   for (const row of issueRows) {
     if (
       row.companyId !== companyId ||
@@ -6635,12 +6638,12 @@ async function listIssueBlockedInboxAttentionMap(
       continue;
     }
 
-    const blockerAttention = await listIssueBlockerAttentionMap(
+    blockerAttentionByIssueId ??= await listIssueBlockerAttentionMap(
       dbOrTx,
       companyId,
-      [row],
+      issueRows.filter((candidate) => candidate.status === "blocked" && !candidate.hiddenAt),
     );
-    const blockerState = blockerAttention.get(row.id);
+    const blockerState = blockerAttentionByIssueId.get(row.id);
     if (
       row.status === "blocked" &&
       (blockerState?.state === "needs_attention" ||
