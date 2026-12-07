@@ -77,6 +77,14 @@ node "$REPO_ROOT/scripts/prepare-npm-readme.mjs" \
   "$CLI_DIR/README.md" \
   "$README_ASSET_REF"
 
+# jvais: `paperclipai install --repo` packs @paperclipai/server through prepare-bundled-package.mjs, which copies
+# the package files without running its prepack, so server/ui-dist (built by prepack) was missing and the git
+# install failed with ENOENT. Release builds prepare it before calling this script, so this only runs when absent.
+if [ ! -f "$REPO_ROOT/server/ui-dist/index.html" ]; then
+  echo "  Preparing server/ui-dist for the git install..."
+  bash "$REPO_ROOT/scripts/prepare-server-ui-dist.sh"
+fi
+
 # ── Step 6: Summary ───────────────────────────────────────────────────────────
 BUNDLE_SIZE=$(wc -c < "$DIST_DIR/index.js" | xargs)
 echo "  [6/6] Build verification..."
