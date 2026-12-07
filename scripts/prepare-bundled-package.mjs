@@ -453,8 +453,12 @@ export function prepareBundledPackage(sourceDir, destinationDir, { sourceRoot = 
     writeFileSync(deployedPackagePath, `${JSON.stringify(stagedPackage, null, 2)}\n`);
     rmSync(resolve(destinationDir, "node_modules/@embedded-postgres"), { recursive: true, force: true });
   }
-  writeFileSync(deployedPackagePath, `${JSON.stringify(stageBundledEsbuildOptionalDependencies(destinationDir,
-    JSON.parse(readFileSync(deployedPackagePath, "utf8"))), null, 2)}\n`);
+  const finalManifest = stageBundledEsbuildOptionalDependencies(destinationDir, JSON.parse(readFileSync(deployedPackagePath, "utf8")));
+  // jvais: the staged package is already built. `paperclipai install --repo` packs it with a plain `npm pack`, which
+  // ran the server's prepack (`pnpm run prepare:ui-dist && pnpm run build`) inside the staging dir and failed with
+  // 127. Releases publish with --ignore-scripts, so these pack lifecycle scripts never run for a published package.
+  for (const lifecycle of ["prepack", "postpack", "prepare"]) delete finalManifest.scripts?.[lifecycle];
+  writeFileSync(deployedPackagePath, `${JSON.stringify(finalManifest, null, 2)}\n`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
