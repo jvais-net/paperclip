@@ -168,10 +168,33 @@ async function codex(credential: string, request: typeof fetch): Promise<Observa
   };
 }
 
+// jvais: a Claude setup-token only carries user:inference, and Anthropic answers 429 on /api/oauth/usage forever.
+// Limits are per account, so on 429/403 reread with the server's own `claude` login (full scopes, not expired).
+// shortcut: assumes every Anthropic subscription connection here is the server login's account (clippy@jvais.net);
+// remove once a connection of another account is added.
+async function hostClaudeUsageToken(): Promise<string | null> {
+  try {
+    const { readFile } = await import("node:fs/promises");
+    const { homedir } = await import("node:os");
+    const dir = process.env.CLAUDE_CONFIG_DIR?.trim() || `${homedir()}/.claude`;
+    const oauth = JSON.parse(await readFile(`${dir}/.credentials.json`, "utf8"))?.claudeAiOauth;
+    if (!oauth?.accessToken || !(oauth.scopes ?? []).includes("user:profile")) return null;
+    if (typeof oauth.expiresAt === "number" && oauth.expiresAt <= Date.now()) return null;
+    return String(oauth.accessToken);
+  } catch {
+    return null;
+  }
+}
+
 async function claude(credential: string, request: typeof fetch): Promise<Observation> {
-  const body = await readUsage("https://api.anthropic.com/api/oauth/usage", {
-    Authorization: `Bearer ${requireToken(credential)}`, "anthropic-beta": "oauth-2025-04-20",
-  }, request);
+  const usageHeaders = (token: string) => ({ Authorization: `Bearer ${token}`, "anthropic-beta": "oauth-2025-04-20" });
+  const body = await readUsage("https://api.anthropic.com/api/oauth/usage", usageHeaders(requireToken(credential)), request)
+    .catch(async (error: unknown) => {
+      const host = error instanceof ProbeFailure && (error.code === "rate_limited" || error.code === "permission_denied")
+        ? await hostClaudeUsageToken() : null;
+      if (!host) throw error;
+      return readUsage("https://api.anthropic.com/api/oauth/usage", usageHeaders(host), request);
+    });
   const limits: AiConnectionUsageLimit[] = [];
   const labels: Record<string, string> = {
     five_hour: "5 hour limit", seven_day: "Weekly limit", seven_day_sonnet: "Sonnet weekly limit",

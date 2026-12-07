@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { eq, inArray, and } from "drizzle-orm";
 import { companySecrets, companySecretVersions, userSecretDefinitions, type Db } from "@paperclipai/db";
 import { fetchCodexQuota } from "@paperclipai/adapter-codex-local/server";
-import { fetchClaudeQuota } from "@paperclipai/adapter-claude-local/server";
+import { fetchClaudeQuota, readClaudeToken } from "@paperclipai/adapter-claude-local/server";
 import { aiConnectionService } from "./ai-connections.js";
 import { trackIdleWork } from "./task-admission.js";
 
@@ -94,7 +94,13 @@ export async function fetchCompanyQuotaWindows(db: Db, companyId: string, userId
               windows = await read(auth);
             }
           } else {
-            windows = await fetchClaudeQuota(value, controller.signal);
+            // jvais: a setup-token only carries user:inference, usage answers 429/403; limits are per account, so
+            // reread with the server login. shortcut: same account as the server login (clippy@jvais.net).
+            windows = await fetchClaudeQuota(value, controller.signal).catch(async (error: unknown) => {
+              const host = /returned (?:403|429)$/.test(error instanceof Error ? error.message : "") ? await readClaudeToken() : null;
+              if (!host) throw error;
+              return fetchClaudeQuota(host, controller.signal);
+            });
           }
           return { ...base, ok: true, windows, capturedAt: new Date().toISOString() };
         } catch (error) {
