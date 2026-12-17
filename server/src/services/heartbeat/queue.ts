@@ -19,7 +19,7 @@ import { queuedRunDispatchFacts } from "./queued-run-line.js";
 import { QUEUED_RUN_ORDER_CONTEXT_KEYS } from "./queued-run-provenance.js";
 import { notifyExecutionRunWork } from "../execution-control-notifications.js";
 import { PersistedExecutionWaitRefusal, writeDeferredExecutionWait } from "../deferred-execution-wait.js";
-import { assignmentWakePayloadSql, isAssignmentWakePayload, notifyDeferredExecutionWork } from "../deferred-execution-notifications.js";
+import { assignmentWakePayloadSql, isAssignmentWakePayload, isAssignmentWakeReason, notifyDeferredExecutionWork } from "../deferred-execution-notifications.js";
 import type { DeferredReceiptRecoveryOptions } from "../deferred-execution-notifications.js";
 import { notifyQueuedRunDispatch, notifyRunDispatch } from "../run-dispatch-notifications.js";
 import { notifyStatusCardIssueChange } from "../status-card-notifications.js";
@@ -4110,6 +4110,11 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
               nextAction: executionBlocker.nextAction,
               coalesce: coalesceExecutionWait,
               publications: issueActivityPublications,
+              // jvais: an agent handing its task to another agent stops its own run,
+              // and that process takes a few seconds to exit. A skipped receipt is
+              // never replayed, so keep the hand-off wake until the owner is gone.
+              durable: executionBlocker.cause === "execution_owner_active" &&
+                isAssignmentWakeReason(enrichedContextSnapshot.wakeReason),
               request: {
                 ...durableReceiptFields, agentId, source, triggerDetail, reason, payload,
                 requestedByActorType: opts.requestedByActorType ?? null,

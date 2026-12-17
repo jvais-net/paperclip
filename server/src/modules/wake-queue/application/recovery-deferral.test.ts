@@ -46,3 +46,15 @@ describe("wake recovery deferral", () => {
     expect(f.insertDeferred).not.toHaveBeenCalled();
   });
 });
+
+describe("hand-off wake behind a stopping owner", () => {
+  it("saves a wake marked durable even without comments", async () => {
+    const f = fixture();
+    const contextSnapshot = { wakeReason: "execution_review_requested" };
+    await expect(f.defer({ ...input, contextSnapshot, durable: true })).resolves.toEqual({ kind: "deferred", admitted: true });
+    expect(f.insertDeferred).toHaveBeenCalledExactlyOnceWith({ ...request, payload: {
+      issueId: "issue", executionWait: condition, _paperclipWakeContext: contextSnapshot,
+    } });
+    expect(f.recordWait).not.toHaveBeenCalled();
+  });
+});

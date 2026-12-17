@@ -10,15 +10,23 @@ export type DeferredReceiptRecoveryOptions = {
   onDeferredDeadline?: (at: number) => void;
 };
 
-const ASSIGNMENT_WAKE_REASON = "issue_assigned";
+// jvais: review, approval and changes-requested stage hand-offs wake their
+// participant like an assignment does, so they replay the same way.
+const ASSIGNMENT_WAKE_REASONS = ["issue_assigned", "execution_review_requested",
+  "execution_approval_requested", "execution_changes_requested"];
+
+export function isAssignmentWakeReason(reason: unknown): boolean {
+  return typeof reason === "string" && ASSIGNMENT_WAKE_REASONS.includes(reason);
+}
 
 export const assignmentWakePayloadSql =
-  sql`${agentWakeupRequests.payload}#>>'{_paperclipWakeContext,wakeReason}' = ${ASSIGNMENT_WAKE_REASON}`;
+  sql`${agentWakeupRequests.payload}#>>'{_paperclipWakeContext,wakeReason}' in (${sql.join(
+    ASSIGNMENT_WAKE_REASONS.map(reason => sql`${reason}`), sql`, `)})`;
 
 export function isAssignmentWakePayload(payload: Record<string, unknown> | null | undefined): boolean {
   const context = payload?._paperclipWakeContext;
   return context !== null && typeof context === "object" && !Array.isArray(context)
-    && (context as Record<string, unknown>).wakeReason === ASSIGNMENT_WAKE_REASON;
+    && isAssignmentWakeReason((context as Record<string, unknown>).wakeReason);
 }
 
 function hint(scope: DeferredExecutionScope) {
